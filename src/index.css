@@ -332,3 +332,97 @@ button:focus-visible, .dream-button:focus-visible { outline: 2px solid #a8eaff; 
   .memory-caption {margin-top:12px;}
   .memory-navigation {margin-top:10px;}
 }
+
+
+/* In-scene photo focus: the selected 3D gilded frame remains visible. */
+.memory-focus-overlay {
+  padding:0;
+  pointer-events:none;
+  perspective:none;
+}
+.memory-focus-scrim {
+  pointer-events:auto;
+  background:radial-gradient(ellipse at center,transparent 21%,rgba(8,11,39,.30) 79%);
+  backdrop-filter:none;
+  -webkit-backdrop-filter:none;
+  animation: fade-in .35s both;
+}
+.memory-focus-heading {
+  position:absolute;
+  top:clamp(68px,13vh,126px);
+  left:50%;
+  transform:translateX(-50%);
+  width:min(90vw,490px);
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  gap:10px;
+  text-align:center;
+  color:#fff1d5;
+  text-shadow:0 2px 14px rgba(17,15,56,.88),0 0 20px rgba(255,210,214,.34);
+  pointer-events:none;
+  animation:focus-heading-enter .65s ease both;
+}
+.memory-focus-star {
+  font-size:10px;
+  letter-spacing:.24em;
+  font-family:Georgia,serif;
+  color:#f8d8a3;
+}
+.memory-focus-caption {
+  font:italic 400 clamp(16px,2.6vw,23px) Georgia,"Times New Roman",serif;
+  letter-spacing:.1em;
+}
+.memory-focus-actions {
+  pointer-events:auto;
+  position:absolute;
+  left:50%;
+  bottom:max(36px,env(safe-area-inset-bottom));
+  transform:translateX(-50%);
+  display:flex;
+  align-items:center;
+  gap:10px;
+  padding:7px;
+  white-space:nowrap;
+  border-radius:100px;
+  background:rgba(18,18,57,.64);
+  border:1px solid rgba(242,214,168,.34);
+  backdrop-filter:blur(15px);
+  -webkit-backdrop-filter:blur(15px);
+  box-shadow:0 10px 35px rgba(5,6,31,.45);
+}
+.memory-focus-actions .memory-nav-button {
+  background:rgba(255,255,255,.06);
+  border:1px solid rgba(255,228,198,.20);
+  color:#fff3e4;
+  border-radius:90px;
+  font-size:11px;
+  min-height:40px;
+  padding:10px 15px;
+}
+.memory-focus-actions .memory-nav-button:hover {
+  background:rgba(255,244,226,.16);
+}
+.memory-focus-actions .memory-return {
+  background:linear-gradient(120deg,rgba(249,171,207,.23),rgba(167,203,255,.2));
+  border-color:rgba(250,224,188,.5);
+}
+@keyframes focus-heading-enter {
+  from {opacity:0;transform:translate(-50%,13px);}
+  to {opacity:1;transform:translate(-50%,0);}
+}
+@media(max-width:700px) {
+  .memory-focus-heading {top:clamp(87px,16vh,138px);}
+  .memory-focus-actions {
+    bottom:max(24px,env(safe-area-inset-bottom));
+    gap:4px;
+    width:max-content;
+    max-width:calc(100vw - 12px);
+    padding:6px;
+  }
+  .memory-focus-actions .memory-nav-button {
+    font-size:10px;
+    min-height:42px;
+    padding:10px 11px;
+  }
+}

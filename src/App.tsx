@@ -15,6 +15,7 @@ import * as THREE from 'three';
 import { MathUtils } from 'three';
 import * as random from 'maath/random';
 import { GestureRecognizer, FilesetResolver, DrawingUtils } from "@mediapipe/tasks-vision";
+import { FairytaleOrnaments, FairytaleGarland } from './FairytaleOrnaments';
 
 // --- 动态生成照片列表 (top.jpg + 1.jpg 到 31.jpg) ---
 const TOTAL_NUMBERED_PHOTOS = 31;
@@ -34,22 +35,22 @@ const IS_REDUCED_MOTION = typeof window !== 'undefined' &&
 // --- 视觉配置：棉花糖粉 × 冰晶蓝 ---
 const CONFIG = {
   colors: {
-    emerald: '#FF91C8',
-    gold: '#B7E8FF',
-    silver: '#E0F1FF',
-    red: '#FF85C7',
-    green: '#8BCDF8',
-    white: '#FFFFFF',
-    warmLight: '#FFB8DE',
-    lights: ['#FF84C5', '#77CAFF', '#FFE7F5', '#B1E8FF', '#DCC5FF'],
-    borders: ['#FFF4FB', '#FFD1E9', '#E5F4FF', '#BDE8FF', '#E8D9FF'],
-    giftColors: ['#F89BCB', '#A3DFFF', '#E8CAFF', '#FCE1F5'],
-    candyColors: ['#FFA0D1', '#E2F5FF']
+    emerald: '#f2a8d2',
+    gold: '#ffe4ae',
+    silver: '#d7eaff',
+    red: '#f7b2c9',
+    green: '#a5d5fc',
+    white: '#fffbf4',
+    warmLight: '#ffe8bb',
+    lights: ['#ffdf9e', '#ffd0e5', '#a8dcff', '#fff7e6', '#d7c9fb'],
+    borders: ['#f5ddb6', '#d9e5ff', '#ffdfec', '#e6d1fb'],
+    giftColors: ['#ffe1cb', '#b6dbf8', '#fbd0e7', '#eddbab'],
+    candyColors: ['#ffd5e7', '#fff8eb']
   },
   counts: {
     foliage: IS_COMPACT_DEVICE ? 8500 : 15000,
-    ornaments: IS_COMPACT_DEVICE ? 62 : 140,
-    elements: IS_COMPACT_DEVICE ? 72 : 170,
+    ornaments: IS_COMPACT_DEVICE ? 16 : 22,
+    elements: IS_COMPACT_DEVICE ? 76 : 138,
     lights: IS_COMPACT_DEVICE ? 220 : 420
   },
   tree: { height: 22, radius: 9 }, // 树体尺寸
@@ -79,10 +80,12 @@ const FoliageMaterial = shaderMaterial(
   `uniform vec3 uColor; varying float vMix; varying float vHeight;
   void main() {
     float r = distance(gl_PointCoord, vec2(0.5)); if (r > 0.5) discard;
-    vec3 icyBlue = vec3(0.43, 0.79, 1.0);
-    float shimmer = 0.22 + 0.31 * (0.5 + 0.5 * sin(vHeight * 19.0));
-    vec3 tintedColor = mix(uColor, icyBlue, shimmer);
-    vec3 finalColor = mix(tintedColor * 0.35, tintedColor * 1.4, vMix);
+    vec3 frostedBlue = vec3(0.47, 0.72, 1.0);
+    vec3 candleGold = vec3(1.0, 0.80, 0.49);
+    float shimmer = 0.18 + 0.34 * (0.5 + 0.5 * sin(vHeight * 17.0));
+    vec3 tintedColor = mix(uColor, frostedBlue, shimmer);
+    tintedColor = mix(tintedColor, candleGold, 0.12 + 0.12 * sin(vHeight * 22.0));
+    vec3 finalColor = mix(tintedColor * 0.26, tintedColor * 1.04, vMix);
     gl_FragColor = vec4(finalColor, 1.0);
   }`
 );
@@ -132,11 +135,16 @@ const Foliage = ({ state }: { state: 'CHAOS' | 'FORMED' }) => {
   );
 };
 
-// --- Component: Photo Ornaments (Double-Sided Polaroid) ---
-const PhotoOrnaments = ({ state, photoPaths, onSelect }: { state: 'CHAOS' | 'FORMED'; photoPaths: string[]; onSelect: (index: number, position: THREE.Vector3) => void }) => {
+// --- Floating memory charms: slim gilded frames rather than thick pastel cards. ---
+const PhotoOrnaments = ({
+  state, photoPaths, onSelect, focusedIndex
+}: {
+  state: 'CHAOS' | 'FORMED';
+  photoPaths: string[];
+  onSelect: (index: number, position: THREE.Vector3) => void;
+  focusedIndex: number | null;
+}) => {
   const textures = useTexture(photoPaths);
-  // The photos are uploaded locally. Preserve their sRGB color and prevent
-  // decorative scene exposure / bloom from washing out skin and white clothing.
   useEffect(() => {
     textures.forEach(texture => {
       texture.colorSpace = THREE.SRGBColorSpace;
@@ -147,170 +155,93 @@ const PhotoOrnaments = ({ state, photoPaths, onSelect }: { state: 'CHAOS' | 'FOR
       texture.needsUpdate = true;
     });
   }, [textures]);
-  const count = CONFIG.counts.ornaments;
+
   const groupRef = useRef<THREE.Group>(null);
-
-  const borderGeometry = useMemo(() => new THREE.PlaneGeometry(1.2, 1.5), []);
-  const photoGeometry = useMemo(() => new THREE.PlaneGeometry(1, 1), []);
-
+  const planeGeometry = useMemo(() => new THREE.PlaneGeometry(1, 1), []);
+  const frameGeometry = useMemo(() => new THREE.BoxGeometry(1, 1, 0.065), []);
+  const count = Math.min(photoPaths.length, CONFIG.counts.ornaments);
   const data = useMemo(() => {
-    return new Array(count).fill(0).map((_, i) => {
-      const chaosPos = new THREE.Vector3((Math.random()-0.5)*70, (Math.random()-0.5)*70, (Math.random()-0.5)*70);
-      const h = CONFIG.tree.height; const y = (Math.random() * h) - (h / 2);
-      const rBase = CONFIG.tree.radius;
-      const currentRadius = (rBase * (1 - (y + (h/2)) / h)) + 0.5;
-      const theta = Math.random() * Math.PI * 2;
-      const targetPos = new THREE.Vector3(currentRadius * Math.cos(theta), y, currentRadius * Math.sin(theta));
-
-      const isBig = Math.random() < 0.2;
-      const baseScale = isBig ? 2.2 : 0.8 + Math.random() * 0.6;
-      const weight = 0.8 + Math.random() * 1.2;
-      const borderColor = CONFIG.colors.borders[Math.floor(Math.random() * CONFIG.colors.borders.length)];
-
-      const rotationSpeed = {
-        x: (Math.random() - 0.5) * 1.0,
-        y: (Math.random() - 0.5) * 1.0,
-        z: (Math.random() - 0.5) * 1.0
-      };
-      const chaosRotation = new THREE.Euler(Math.random()*Math.PI, Math.random()*Math.PI, Math.random()*Math.PI);
-
+    return Array.from({ length: count }, (_, i) => {
+      const t = 0.13 + ((i * 0.61803398875) % 1) * 0.76;
+      const y = -10.3 + 20.2 * t;
+      const radius = 9.55 * (1 - t) + 0.7;
+      const a = i * 2.39996 + 0.4;
+      const target = new THREE.Vector3(Math.cos(a) * radius, y, Math.sin(a) * radius);
+      const scatter = new THREE.Vector3(Math.cos(a) * (18 + (i % 5) * 2), y * 1.36, Math.sin(a) * (18 + (i % 4) * 2));
+      const image = textures[i]?.image as { width?: number; height?: number } | undefined;
+      const aspect = Math.min(2.3, Math.max(0.47, (image?.width || 1) / (image?.height || 1)));
+      const w = aspect >= 1 ? 1.24 : 1.24 * aspect;
+      const h = aspect >= 1 ? 1.24 / aspect : 1.24;
       return {
-        chaosPos, targetPos, scale: baseScale, weight,
-        textureIndex: i % textures.length,
-        borderColor,
-        currentPos: chaosPos.clone(),
-        chaosRotation,
-        rotationSpeed,
-        wobbleOffset: Math.random() * 10,
-        wobbleSpeed: 0.5 + Math.random() * 0.5
+        target, scatter, current: target.clone(), width: w, height: h,
+        scale: (i % 5 === 0 ? 1.25 : 0.9) * (0.85 + (1 - t) * 0.5),
+        phase: i * 0.72,
+        border: CONFIG.colors.borders[i % CONFIG.colors.borders.length]
       };
     });
   }, [textures, count]);
 
-  useFrame((stateObj, delta) => {
+  useFrame(({ camera, clock }, delta) => {
     if (!groupRef.current) return;
-    const isFormed = state === 'FORMED';
-    const time = stateObj.clock.elapsedTime;
-
+    const k = 1 - Math.exp(-Math.min(delta, 0.05) * 3.4);
     groupRef.current.children.forEach((group, i) => {
-      const objData = data[i];
-      const target = isFormed ? objData.targetPos : objData.chaosPos;
-
-      objData.currentPos.lerp(target, delta * (isFormed ? 0.8 * objData.weight : 0.5));
-      group.position.copy(objData.currentPos);
-
-      if (isFormed) {
-         const targetLookPos = new THREE.Vector3(group.position.x * 2, group.position.y + 0.5, group.position.z * 2);
-         group.lookAt(targetLookPos);
-
-         const wobbleX = Math.sin(time * objData.wobbleSpeed + objData.wobbleOffset) * 0.05;
-         const wobbleZ = Math.cos(time * objData.wobbleSpeed * 0.8 + objData.wobbleOffset) * 0.05;
-         group.rotation.x += wobbleX;
-         group.rotation.z += wobbleZ;
-
+      const d = data[i];
+      const isFocused = focusedIndex === i;
+      const target = state === 'CHAOS' && !isFocused ? d.scatter : d.target;
+      group.position.lerp(target, k);
+      const grow = isFocused ? 2.15 : state === 'CHAOS' ? 1.15 : 1;
+      const displaySize = d.scale * grow;
+      group.scale.lerp(new THREE.Vector3(displaySize, displaySize, displaySize), k);
+      if (isFocused) {
+        // A memory charm turns toward the viewer as the camera approaches.
+        group.quaternion.slerp(camera.quaternion, k);
+      } else if (state === 'FORMED') {
+        const outward = new THREE.Vector3(group.position.x * 2, group.position.y + 0.4, group.position.z * 2);
+        group.lookAt(outward);
+        group.rotation.z = Math.sin(clock.elapsedTime * 0.5 + d.phase) * 0.025;
       } else {
-         group.rotation.x += delta * objData.rotationSpeed.x;
-         group.rotation.y += delta * objData.rotationSpeed.y;
-         group.rotation.z += delta * objData.rotationSpeed.z;
+        group.rotation.y += delta * 0.18;
       }
     });
   });
 
   return (
     <group ref={groupRef}>
-      {data.map((obj, i) => (
-        <group key={i} scale={[obj.scale, obj.scale, obj.scale]} rotation={state === 'CHAOS' ? obj.chaosRotation : [0,0,0]}
-          onClick={(event) => {
+      {data.map((d, i) => (
+        <group key={i} position={d.target} scale={d.scale}
+          onPointerOver={() => { document.body.style.cursor = 'pointer'; }}
+          onPointerOut={() => { document.body.style.cursor = ''; }}
+          onClick={event => {
             event.stopPropagation();
-            const hitPosition = new THREE.Vector3();
-            event.object.getWorldPosition(hitPosition);
-            onSelect(obj.textureIndex, hitPosition);
+            const position = new THREE.Vector3();
+            event.eventObject.getWorldPosition(position);
+            onSelect(i, position);
           }}>
-          {/* 正面 */}
-          <group position={[0, 0, 0.015]}>
-            <mesh geometry={photoGeometry}>
-              <meshBasicMaterial
-                map={textures[obj.textureIndex]}
-                color="#DADADA"
-                toneMapped={false}
-                side={THREE.FrontSide}
-              />
-            </mesh>
-            <mesh geometry={borderGeometry} position={[0, -0.15, -0.01]}>
-              <meshStandardMaterial color={obj.borderColor} roughness={0.9} metalness={0} side={THREE.FrontSide} />
-            </mesh>
-          </group>
-          {/* 背面 */}
-          <group position={[0, 0, -0.015]} rotation={[0, Math.PI, 0]}>
-            <mesh geometry={photoGeometry}>
-              <meshBasicMaterial
-                map={textures[obj.textureIndex]}
-                color="#DADADA"
-                toneMapped={false}
-                side={THREE.FrontSide}
-              />
-            </mesh>
-            <mesh geometry={borderGeometry} position={[0, -0.15, -0.01]}>
-              <meshStandardMaterial color={obj.borderColor} roughness={0.9} metalness={0} side={THREE.FrontSide} />
-            </mesh>
-          </group>
+          <mesh geometry={frameGeometry} scale={[d.width + 0.2, d.height + 0.25, 1]} position={[0, -0.035, 0]}>
+            <meshStandardMaterial color="#dfc494" metalness={0.78} roughness={0.2} />
+          </mesh>
+          <mesh geometry={planeGeometry} scale={[d.width + 0.11, d.height + 0.15, 1]} position={[0, -0.035, 0.039]}>
+            <meshBasicMaterial color="#fff9ed" toneMapped={false} />
+          </mesh>
+          <mesh geometry={planeGeometry} scale={[d.width, d.height, 1]} position={[0, 0, 0.046]}>
+            <meshBasicMaterial map={textures[i]} color="#f3f3f3" toneMapped={false} />
+          </mesh>
+          <mesh geometry={frameGeometry} scale={[d.width + 0.2, d.height + 0.25, 1]} position={[0, -0.035, -0.04]}>
+            <meshStandardMaterial color="#ddc19b" metalness={0.65} roughness={0.3} />
+          </mesh>
+          <mesh geometry={planeGeometry} scale={[d.width, d.height, 1]} rotation={[0, Math.PI, 0]} position={[0, 0, -0.079]}>
+            <meshBasicMaterial map={textures[i]} color="#f3f3f3" toneMapped={false} />
+          </mesh>
+          <mesh position={[0, d.height / 2 + 0.16, 0]}>
+            <torusGeometry args={[0.09, 0.023, 6, 16]} />
+            <meshStandardMaterial color="#f7dbab" metalness={0.8} roughness={0.2} />
+          </mesh>
+          <mesh position={[0, d.height / 2 + 0.26, 0]}>
+            <sphereGeometry args={[0.045, 8, 8]} />
+            <meshBasicMaterial color="#fff0c8" toneMapped={false} />
+          </mesh>
         </group>
       ))}
-    </group>
-  );
-};
-
-// --- Component: Christmas Elements ---
-const ChristmasElements = ({ state }: { state: 'CHAOS' | 'FORMED' }) => {
-  const count = CONFIG.counts.elements;
-  const groupRef = useRef<THREE.Group>(null);
-
-  const boxGeometry = useMemo(() => new THREE.BoxGeometry(0.8, 0.8, 0.8), []);
-  const sphereGeometry = useMemo(() => new THREE.SphereGeometry(0.5, 16, 16), []);
-  const caneGeometry = useMemo(() => new THREE.CylinderGeometry(0.15, 0.15, 1.2, 8), []);
-
-  const data = useMemo(() => {
-    return new Array(count).fill(0).map(() => {
-      const chaosPos = new THREE.Vector3((Math.random()-0.5)*60, (Math.random()-0.5)*60, (Math.random()-0.5)*60);
-      const h = CONFIG.tree.height;
-      const y = (Math.random() * h) - (h / 2);
-      const rBase = CONFIG.tree.radius;
-      const currentRadius = (rBase * (1 - (y + (h/2)) / h)) * 0.95;
-      const theta = Math.random() * Math.PI * 2;
-
-      const targetPos = new THREE.Vector3(currentRadius * Math.cos(theta), y, currentRadius * Math.sin(theta));
-
-      const type = Math.floor(Math.random() * 3);
-      let color; let scale = 1;
-      if (type === 0) { color = CONFIG.colors.giftColors[Math.floor(Math.random() * CONFIG.colors.giftColors.length)]; scale = 0.8 + Math.random() * 0.4; }
-      else if (type === 1) { color = CONFIG.colors.giftColors[Math.floor(Math.random() * CONFIG.colors.giftColors.length)]; scale = 0.6 + Math.random() * 0.4; }
-      else { color = Math.random() > 0.5 ? CONFIG.colors.red : CONFIG.colors.white; scale = 0.7 + Math.random() * 0.3; }
-
-      const rotationSpeed = { x: (Math.random()-0.5)*2.0, y: (Math.random()-0.5)*2.0, z: (Math.random()-0.5)*2.0 };
-      return { type, chaosPos, targetPos, color, scale, currentPos: chaosPos.clone(), chaosRotation: new THREE.Euler(Math.random()*Math.PI, Math.random()*Math.PI, Math.random()*Math.PI), rotationSpeed };
-    });
-  }, [boxGeometry, sphereGeometry, caneGeometry]);
-
-  useFrame((_, delta) => {
-    if (!groupRef.current) return;
-    const isFormed = state === 'FORMED';
-    groupRef.current.children.forEach((child, i) => {
-      const mesh = child as THREE.Mesh;
-      const objData = data[i];
-      const target = isFormed ? objData.targetPos : objData.chaosPos;
-      objData.currentPos.lerp(target, delta * 1.5);
-      mesh.position.copy(objData.currentPos);
-      mesh.rotation.x += delta * objData.rotationSpeed.x; mesh.rotation.y += delta * objData.rotationSpeed.y; mesh.rotation.z += delta * objData.rotationSpeed.z;
-    });
-  });
-
-  return (
-    <group ref={groupRef}>
-      {data.map((obj, i) => {
-        let geometry; if (obj.type === 0) geometry = boxGeometry; else if (obj.type === 1) geometry = sphereGeometry; else geometry = caneGeometry;
-        return ( <mesh key={i} scale={[obj.scale, obj.scale, obj.scale]} geometry={geometry} rotation={obj.chaosRotation}>
-          <meshStandardMaterial color={obj.color} roughness={0.3} metalness={0.4} emissive={obj.color} emissiveIntensity={0.2} />
-        </mesh> )})}
     </group>
   );
 };
@@ -411,13 +342,14 @@ type SceneMode = 'CHAOS' | 'FORMED';
 type SelectedPhoto = { index: number; position: THREE.Vector3 } | null;
 
 const Experience = ({
-  sceneState, rotationSpeed, photoPaths, onSelectPhoto, focusPosition
+  sceneState, rotationSpeed, photoPaths, onSelectPhoto, focusPosition, focusedPhotoIndex
 }: {
   sceneState: SceneMode;
   rotationSpeed: number;
   photoPaths: string[];
   onSelectPhoto: (index: number, position: THREE.Vector3) => void;
   focusPosition: THREE.Vector3 | null;
+  focusedPhotoIndex: number | null;
 }) => {
   const controlsRef = useRef<any>(null);
   const returningRef = useRef(false);
@@ -445,7 +377,7 @@ const Experience = ({
       const outward = new THREE.Vector3(focusPosition.x, 0, focusPosition.z);
       if (outward.lengthSq() < 0.04) outward.set(0, 0, 1);
       outward.normalize();
-      const destination = focusPosition.clone().addScaledVector(outward, 7.4);
+      const destination = focusPosition.clone().addScaledVector(outward, IS_COMPACT_DEVICE ? 5.9 : 5.35);
       destination.y += 0.7;
       camera.position.lerp(destination, smooth);
       controls.target.lerp(focusPosition, smooth);
@@ -485,20 +417,21 @@ const Experience = ({
         maxPolarAngle={Math.PI / 1.7}
       />
 
-      <color attach="background" args={['#0B1633']} />
+      <color attach="background" args={['#0d1235']} />
       <Stars radius={120} depth={70} count={IS_COMPACT_DEVICE ? 1700 : 4700} factor={4} saturation={0} fade speed={0.8} />
       <Environment preset="night" background={false} />
 
-      <ambientLight intensity={0.52} color="#739FDC" />
-      <pointLight position={[30, 25, 35]} intensity={105} color="#FFA5D7" />
-      <pointLight position={[-30, 10, -30]} intensity={88} color="#6CCBFF" />
-      <pointLight position={[0, -20, 10]} intensity={35} color="#ECF6FF" />
+      <ambientLight intensity={0.68} color="#b4baf8" />
+      <pointLight position={[22, 28, 32]} intensity={88} color="#ffd2de" />
+      <pointLight position={[-22, 12, -20]} intensity={78} color="#a1cfff" />
+      <pointLight position={[0, -14, 21]} intensity={49} color="#ffe9b6" />
 
       <group position={[0, -6, 0]}>
         <Foliage state={sceneState} />
         <Suspense fallback={null}>
-          <PhotoOrnaments state={sceneState} photoPaths={photoPaths} onSelect={onSelectPhoto} />
-          <ChristmasElements state={sceneState} />
+          <PhotoOrnaments state={sceneState} photoPaths={photoPaths} onSelect={onSelectPhoto} focusedIndex={focusPosition ? focusedPhotoIndex : null} />
+          <FairytaleOrnaments state={sceneState} compact={IS_COMPACT_DEVICE} />
+          <FairytaleGarland state={sceneState} />
           <FairyLights state={sceneState} />
           <TopStar state={sceneState} />
         </Suspense>
@@ -507,7 +440,7 @@ const Experience = ({
       </group>
 
       <EffectComposer multisampling={IS_COMPACT_DEVICE ? 0 : 4}>
-        <Bloom luminanceThreshold={0.86} luminanceSmoothing={0.12} intensity={IS_COMPACT_DEVICE ? 0.72 : 0.98} radius={0.55} mipmapBlur />
+        <Bloom luminanceThreshold={0.89} luminanceSmoothing={0.13} intensity={IS_COMPACT_DEVICE ? 0.62 : 0.85} radius={0.58} mipmapBlur />
         <Vignette eskil={false} offset={0.18} darkness={0.92} />
       </EffectComposer>
     </>
@@ -747,9 +680,19 @@ export default function GrandTreeApp() {
   };
 
   const changeMemory = (step: number) => {
-    setSelectedPhoto(previous => previous
-      ? { index: (previous.index + step + photoPaths.length) % photoPaths.length, position: previous.position }
-      : null);
+    setSelectedPhoto(previous => {
+      if (!previous) return null;
+      const count = Math.min(photoPaths.length, CONFIG.counts.ornaments);
+      const index = (previous.index + step + count) % count;
+      const t = 0.13 + ((index * 0.61803398875) % 1) * 0.76;
+      const y = -10.3 + 20.2 * t;
+      const radius = 9.55 * (1 - t) + 0.7;
+      const a = index * 2.39996 + 0.4;
+      return {
+        index,
+        position: new THREE.Vector3(Math.cos(a) * radius, y - 6, Math.sin(a) * radius)
+      };
+    });
   };
 
   return (
@@ -764,6 +707,7 @@ export default function GrandTreeApp() {
             photoPaths={photoPaths}
             onSelectPhoto={onSelectPhoto}
             focusPosition={selectedPhoto?.position || null}
+            focusedPhotoIndex={selectedPhoto?.index ?? null}
           />
         </Canvas>
       </div>
@@ -778,11 +722,11 @@ export default function GrandTreeApp() {
       )}
 
       <header className="dream-header">
-        <span className="tiny-star">✧ ✦ ✧</span>
+        <span className="tiny-star">✦ &nbsp; A Christmas Wish &nbsp; ✦</span>
         <h1>Merry Christmas</h1>
         <h2>天天开心</h2>
         <span className="thin-line" />
-        <p className="dream-subtitle">A LITTLE UNIVERSE OF PINK &amp; BLUE</p>
+        <p className="dream-subtitle">A LITTLE FAIRYTALE, JUST FOR YOU</p>
       </header>
 
       {musicName && <div className="dream-music-title">♫ {musicName}</div>}
@@ -797,7 +741,7 @@ export default function GrandTreeApp() {
         </>
       )}
 
-      <p className="dream-side-note">轻触树上的<strong>照片</strong> · 镜头穿越进入回忆 · 拖动旋转视角</p>
+      <p className="dream-side-note">轻触树上闪亮的<strong>回忆相框</strong> · 一起走进童话</p>
 
       <div className="dream-toolbar" aria-label="圣诞树控制面板">
         <button className="dream-button primary" onClick={() => {
@@ -824,20 +768,16 @@ export default function GrandTreeApp() {
       {selectedPhoto && !showMemory && <div className="photo-flight" aria-hidden="true" />}
 
       {selectedPhoto && showMemory && (
-        <div className={'memory-overlay entrance-' + (selectedPhoto.index % 5)}>
-          <div className="memory-scrim" onClick={() => setSelectedPhoto(null)} />
-          <div className="memory-card" role="dialog" aria-modal="true" aria-label="圣诞回忆照片">
-            <span className="memory-bow" aria-hidden="true">🎀</span>
-            <button className="memory-close" onClick={() => setSelectedPhoto(null)} aria-label="返回圣诞树">×</button>
-            <div className="memory-image-wrap">
-              <img className="memory-image" src={photoPaths[selectedPhoto.index]} alt={'圣诞回忆照片 ' + (selectedPhoto.index + 1)} />
-            </div>
-            <div className="memory-caption">Our Little Christmas Magic ♡</div>
-            <div className="memory-small">愿每一份回忆都闪闪发光 · 天天开心</div>
-            <div className="memory-navigation">
-              <button className="memory-nav-button" onClick={() => changeMemory(-1)}>← 上一张</button>
-              <button className="memory-nav-button" onClick={() => changeMemory(1)}>下一张 →</button>
-            </div>
+        <div className="memory-overlay memory-focus-overlay">
+          <div className="memory-scrim memory-focus-scrim" onClick={() => setSelectedPhoto(null)} aria-hidden="true" />
+          <div className="memory-focus-heading" role="status">
+            <span className="memory-focus-star">✦ &nbsp; A LITTLE MEMORY &nbsp; ✦</span>
+            <span className="memory-focus-caption">A Moment to Remember</span>
+          </div>
+          <div className="memory-focus-actions" aria-label="照片聚焦控制">
+            <button className="memory-nav-button" onClick={() => changeMemory(-1)}>← 上一张</button>
+            <button className="memory-nav-button memory-return" onClick={() => setSelectedPhoto(null)}>✧ 返回圣诞树</button>
+            <button className="memory-nav-button" onClick={() => changeMemory(1)}>下一张 →</button>
           </div>
         </div>
       )}

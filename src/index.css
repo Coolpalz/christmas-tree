@@ -21,7 +21,8 @@ button:focus-visible, .dream-button:focus-visible { outline: 2px solid #a8eaff; 
   isolation: isolate;
   background: radial-gradient(ellipse at 50% 29%, #244f7a 0%, #172b58 29%, #0a1430 66%, #050919 100%);
 }
-.scene-layer { position: absolute; inset: 0; z-index: 1; }
+.scene-layer { position: absolute; inset: 0; z-index: 1; touch-action: none; overscroll-behavior: none; }
+.scene-layer canvas { display:block; touch-action: none; }
 .dream-app::before {
   position: absolute; content: ""; inset: -14%;
   z-index: 2; pointer-events: none;
@@ -142,6 +143,9 @@ button:focus-visible, .dream-button:focus-visible { outline: 2px solid #a8eaff; 
   .dream-side-note {bottom:117px;font-size:10px;white-space:normal;width:90%;}
   .dream-music-title {top:auto;bottom:167px;max-width:55vw;}
   .memory-card { padding:15px 15px 12px; }
+  .dream-toolbar { touch-action: manipulation; }
+  .dream-status { right: 8px; top: 8px; max-width: 50vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .memory-image { max-height: 48dvh; }
 }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: .01ms !important; transition-duration:.01ms !important; }

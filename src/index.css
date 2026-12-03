@@ -1,68 +1,148 @@
 :root {
-  font-family: system-ui, Avenir, Helvetica, Arial, sans-serif;
-  line-height: 1.5;
-  font-weight: 400;
-
-  color-scheme: light dark;
-  color: rgba(255, 255, 255, 0.87);
-  background-color: #242424;
-
+  font-family: "PingFang SC", "Microsoft YaHei", "Helvetica Neue", system-ui, sans-serif;
+  color: #fff3fb;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
+  background: #09162f;
+}
+* { box-sizing: border-box; }
+html, body, #root { margin: 0; width: 100%; min-height: 100%; height: 100%; }
+body { overflow: hidden; }
+button { font: inherit; }
+button:focus-visible, .dream-button:focus-visible { outline: 2px solid #a8eaff; outline-offset: 3px; }
+
+.dream-app {
+  position: relative;
+  width: 100vw;
+  height: 100vh;
+  height: 100dvh;
+  overflow: hidden;
+  isolation: isolate;
+  background: radial-gradient(ellipse at 50% 29%, #244f7a 0%, #172b58 29%, #0a1430 66%, #050919 100%);
+}
+.scene-layer { position: absolute; inset: 0; z-index: 1; }
+.dream-app::before {
+  position: absolute; content: ""; inset: -14%;
+  z-index: 2; pointer-events: none;
+  background:
+    radial-gradient(circle at 28% 33%, rgba(255, 144, 209, .16), transparent 28%),
+    radial-gradient(circle at 75% 56%, rgba(91, 200, 255, .20), transparent 31%),
+    radial-gradient(circle at 50% 78%, rgba(187, 170, 255, .10), transparent 30%);
+  animation: ambient-breathe 8s ease-in-out infinite alternate;
+}
+.dream-app::after {
+  position: absolute; content: ""; inset: 0;
+  z-index: 3; pointer-events: none;
+  background: linear-gradient(to bottom, rgba(7,14,40,.43), transparent 30%, transparent 67%, rgba(8,12,34,.63));
+}
+.dream-header {
+  position: absolute; top: clamp(20px, 6vh, 58px); left: 50%;
+  transform: translateX(-50%); width: min(92vw, 560px);
+  z-index: 9; pointer-events: none; text-align: center;
+  text-shadow: 0 0 18px rgba(255,130,196,.94), 0 0 34px rgba(100,190,255,.72);
+}
+.dream-header .tiny-star { display:block; color:#b0e8ff; font-size: 13px; letter-spacing: .9em; margin-bottom: 9px; }
+.dream-header h1 { font-family: Georgia, "Times New Roman", serif; margin: 0; font-size: clamp(20px, 3vw, 31px); letter-spacing: .14em; font-weight: 400; color: #fff1fb; }
+.dream-header h2 { margin: 9px 0 0; font-size: clamp(13px, 1.85vw, 18px); letter-spacing: .36em; font-weight: 400; color: #daecff; }
+.dream-header .thin-line { display:block; width: 76px; height:1px; margin: 15px auto 0; background: linear-gradient(90deg,transparent,#ffd2ed,#95dfff,transparent); }
+.dream-subtitle { margin: 11px 0 0; font-size: 10px; letter-spacing: .16em; color: #d7e4ff; opacity: .8; }
+
+.dream-toolbar {
+  position: absolute; bottom: max(20px, env(safe-area-inset-bottom));
+  left: 50%; transform: translateX(-50%);
+  z-index: 20; max-width: calc(100vw - 24px);
+  display: flex; align-items:center; justify-content:center; gap: 8px; flex-wrap: wrap;
+  padding: 10px 12px; border: 1px solid rgba(200,228,255,.32);
+  border-radius: 22px; background: rgba(15, 24, 58, .66);
+  box-shadow: 0 10px 40px rgba(2, 8, 27, .40), inset 0 1px rgba(255,255,255,.13);
+  backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
+}
+.dream-button {
+  appearance: none; border: 1px solid rgba(223,231,255,.38);
+  border-radius: 15px; padding: 11px 13px;
+  color: #fff3fb; background: rgba(255,255,255,.08);
+  font-size: 12px; font-weight: 500; letter-spacing: .025em;
+  cursor: pointer; white-space: nowrap;
+  transition: transform .2s ease, border-color .2s ease, background .2s ease, box-shadow .2s ease;
+}
+.dream-button:hover { transform: translateY(-2px); border-color: #8edcff; background: rgba(135,192,255,.18); box-shadow: 0 0 18px rgba(141,210,255,.22); }
+.dream-button.primary { border-color: rgba(255,176,226,.7); background: linear-gradient(130deg, rgba(255,124,190,.46), rgba(93,169,255,.31)); }
+.dream-button.is-active { background: rgba(134, 211, 255, .23); border-color:#a6e4ff; }
+.dream-side-note {
+  position: absolute; bottom: 105px; left: 50%; transform: translateX(-50%);
+  z-index: 8; max-width: 92vw; margin:0; white-space: nowrap;
+  color: rgba(234,245,255,.72); text-align:center; font-size: 11px; letter-spacing: .1em; pointer-events:none;
+}
+.dream-side-note strong { color: #ffcee8; font-weight: 500; }
+.dream-status {
+  position:absolute; top: 10px; right: 12px; z-index: 25;
+  color:#c6e7ff; background:rgba(8,18,44,.69); border:1px solid rgba(140,210,255,.30);
+  padding: 8px 12px; border-radius: 12px; font-size: 10px; letter-spacing:.05em;
+}
+.dream-status.error { color:#ffc5d8; }
+.dream-debug { position:absolute; top:50px; right:10px; z-index:22; }
+.dream-file { display:none; }
+.dream-music-title {
+  position: absolute; top: 18px; left: 18px; z-index: 10;
+  max-width: 38vw; font-size: 10px; letter-spacing:.07em; opacity:.75;
+  overflow: hidden; text-overflow: ellipsis; white-space:nowrap;
 }
 
-a {
-  font-weight: 500;
-  color: #646cff;
-  text-decoration: inherit;
+.photo-flight { position:absolute; inset:0; z-index: 18; pointer-events:none; overflow:hidden; }
+.photo-flight::before {
+  content:""; position:absolute; inset:-60%; transform:scale(.3);
+  background: radial-gradient(circle at 50% 50%, rgba(255,227,248,.48), rgba(108,207,255,.14) 27%, transparent 48%);
+  animation: warp-spark .95s ease-in-out both;
 }
-a:hover {
-  color: #535bf2;
+.photo-flight::after {
+  content:""; position:absolute; inset:0;
+  background: repeating-conic-gradient(from 45deg, transparent 0deg 18deg, rgba(147,210,255,.09) 19deg 20deg, transparent 21deg 42deg);
+  animation: warp-turn .95s ease-out both;
 }
+.memory-overlay { position:absolute; inset:0; z-index:35; display:flex; align-items:center; justify-content:center; padding: 18px; }
+.memory-scrim { position:absolute; inset:0; background:rgba(4,10,29,.58); backdrop-filter:blur(10px); -webkit-backdrop-filter:blur(10px); animation: fade-in .35s both; }
+.memory-card {
+  position:relative; z-index:1; width:min(380px, 88vw); max-height:90dvh;
+  border: 3px solid #fff0fa; border-radius:26px; padding: 18px 18px 14px;
+  color:#243258;
+  background: linear-gradient(145deg,#fff0fb 0%,#f8f2ff 46%,#e8f5ff 100%);
+  box-shadow: 0 0 0 6px rgba(134,211,255,.22), 0 20px 90px rgba(12,8,60,.67), 0 0 78px rgba(255,152,208,.35);
+}
+.memory-card::before { content:"✦ ✧ ✦"; position:absolute; top:-19px; left:19px; color:#bceeff; text-shadow: 0 0 18px #85dfff; font-size:20px; letter-spacing:5px; }
+.memory-card::after { content:"♡"; position:absolute; right:19px; bottom:70px; font-size:25px; color:#f28fbd; }
+.memory-bow { position:absolute; left:50%; top:-32px; transform:translateX(-50%) rotate(-9deg); font-size:38px; filter: drop-shadow(0 4px 6px rgba(98,73,127,.3)); }
+.memory-image-wrap { border-radius: 14px; border: 3px solid #d8edff; overflow:hidden; background: #cedaf6; box-shadow: 0 4px 18px rgba(90,145,200,.15); }
+.memory-image { display:block; width:100%; max-height: min(54vh, 420px); aspect-ratio:1 / 1; object-fit:cover; }
+.memory-caption { text-align:center; margin-top:14px; font-family: Georgia, "Times New Roman", serif; font-size:16px; letter-spacing:.06em; color:#af75a4; }
+.memory-small { margin-top:6px; text-align:center; font-size:10px; color:#8291b4; letter-spacing:.1em; }
+.memory-navigation { display:flex; justify-content:center; gap:12px; margin-top:14px; }
+.memory-nav-button { cursor:pointer; border:1px solid rgba(141,164,215,.47); background:rgba(255,255,255,.72); color:#7f74b0; border-radius:15px; padding:9px 16px; font-size:13px; }
+.memory-close { position:absolute; top:-16px; right:-14px; border-radius:50%; width:34px; height:34px; border:2px solid #fff3fc; background:#90d6ff; color:#1d2e51; font-size:20px; cursor:pointer; box-shadow: 0 4px 16px rgba(27,60,92,.3); }
+.entrance-0 .memory-card { animation: card-fly .8s cubic-bezier(.17,1.37,.3,1) both; }
+.entrance-1 .memory-card { animation: card-flip .9s cubic-bezier(.2,.8,.2,1) both; }
+.entrance-2 .memory-card { animation: card-bounce .9s cubic-bezier(.16,.9,.2,1) both; }
+.entrance-3 .memory-card { animation: card-swirl .9s cubic-bezier(.18,.75,.2,1) both; }
+.entrance-4 .memory-card { animation: card-bloom 1s ease-out both; }
 
-body {
-  margin: 0;
-  display: flex;
-  place-items: center;
-  min-width: 320px;
-  min-height: 100vh;
-}
+@keyframes ambient-breathe { from {opacity:.68;transform:scale(.95) rotate(-2deg)} to {opacity:1;transform:scale(1.09) rotate(2deg)} }
+@keyframes fade-in {from {opacity:0} to {opacity:1}}
+@keyframes warp-spark {0%{opacity:0;transform:scale(.2)}55%{opacity:1;transform:scale(1)}100%{opacity:0;transform:scale(1.7)}}
+@keyframes warp-turn {0%{opacity:0;transform:scale(1.1) rotate(-12deg)}55%{opacity:.9}100%{opacity:0;transform:scale(1.75) rotate(35deg)}}
+@keyframes card-fly {from{opacity:0;transform:translate3d(0,110px,-300px) scale(.3) rotate(-12deg)}to{opacity:1;transform:none}}
+@keyframes card-flip {from{opacity:0;transform:perspective(800px) rotateY(-115deg) scale(.6)}to{opacity:1;transform:perspective(800px) rotateY(0) scale(1)}}
+@keyframes card-bounce {0%{opacity:0;transform:translateY(-110px) scale(.3)}60%{opacity:1;transform:translateY(20px) scale(1.1)}100%{transform:none}}
+@keyframes card-swirl {from{opacity:0;transform:rotate(160deg) translateX(90px) scale(.1)}to{opacity:1;transform:none}}
+@keyframes card-bloom {from{opacity:0;filter:blur(24px);transform:scale(1.35)}to{opacity:1;filter:blur(0);transform:scale(1)}}
 
-h1 {
-  font-size: 3.2em;
-  line-height: 1.1;
+@media (max-width: 700px) {
+  .dream-header {top: 26px;}
+  .dream-toolbar {gap:6px; padding:8px; bottom:max(12px, env(safe-area-inset-bottom)); border-radius:18px; width:calc(100% - 22px);}
+  .dream-button {flex:1 1 auto; padding: 10px 7px; font-size:11px;}
+  .dream-side-note {bottom:117px;font-size:10px;white-space:normal;width:90%;}
+  .dream-music-title {top:auto;bottom:167px;max-width:55vw;}
+  .memory-card { padding:15px 15px 12px; }
 }
-
-button {
-  border-radius: 8px;
-  border: 1px solid transparent;
-  padding: 0.6em 1.2em;
-  font-size: 1em;
-  font-weight: 500;
-  font-family: inherit;
-  background-color: #1a1a1a;
-  cursor: pointer;
-  transition: border-color 0.25s;
-}
-button:hover {
-  border-color: #646cff;
-}
-button:focus,
-button:focus-visible {
-  outline: 4px auto -webkit-focus-ring-color;
-}
-
-@media (prefers-color-scheme: light) {
-  :root {
-    color: #213547;
-    background-color: #ffffff;
-  }
-  a:hover {
-    color: #747bff;
-  }
-  button {
-    background-color: #f9f9f9;
-  }
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: .01ms !important; transition-duration:.01ms !important; }
 }

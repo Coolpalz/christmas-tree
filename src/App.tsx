@@ -377,7 +377,7 @@ const Experience = ({
       const outward = new THREE.Vector3(focusPosition.x, 0, focusPosition.z);
       if (outward.lengthSq() < 0.04) outward.set(0, 0, 1);
       outward.normalize();
-      const destination = focusPosition.clone().addScaledVector(outward, 7.4);
+      const destination = focusPosition.clone().addScaledVector(outward, IS_COMPACT_DEVICE ? 5.9 : 5.35);
       destination.y += 0.7;
       camera.position.lerp(destination, smooth);
       controls.target.lerp(focusPosition, smooth);
@@ -680,9 +680,19 @@ export default function GrandTreeApp() {
   };
 
   const changeMemory = (step: number) => {
-    setSelectedPhoto(previous => previous
-      ? { index: (previous.index + step + photoPaths.length) % photoPaths.length, position: previous.position }
-      : null);
+    setSelectedPhoto(previous => {
+      if (!previous) return null;
+      const count = Math.min(photoPaths.length, CONFIG.counts.ornaments);
+      const index = (previous.index + step + count) % count;
+      const t = 0.13 + ((index * 0.61803398875) % 1) * 0.76;
+      const y = -10.3 + 20.2 * t;
+      const radius = 9.55 * (1 - t) + 0.7;
+      const a = index * 2.39996 + 0.4;
+      return {
+        index,
+        position: new THREE.Vector3(Math.cos(a) * radius, y - 6, Math.sin(a) * radius)
+      };
+    });
   };
 
   return (
@@ -758,20 +768,16 @@ export default function GrandTreeApp() {
       {selectedPhoto && !showMemory && <div className="photo-flight" aria-hidden="true" />}
 
       {selectedPhoto && showMemory && (
-        <div className={'memory-overlay entrance-' + (selectedPhoto.index % 5)}>
-          <div className="memory-scrim" onClick={() => setSelectedPhoto(null)} />
-          <div className="memory-card" role="dialog" aria-modal="true" aria-label="圣诞回忆照片">
-            <div className="memory-crown" aria-hidden="true">✧ &nbsp; ✦ &nbsp; ✧</div>
-            <button className="memory-close" onClick={() => setSelectedPhoto(null)} aria-label="返回圣诞树">×</button>
-            <div className="memory-image-wrap">
-              <img className="memory-image" src={photoPaths[selectedPhoto.index]} alt={'圣诞回忆照片 ' + (selectedPhoto.index + 1)} />
-            </div>
-            <div className="memory-caption">A Moment to Remember</div>
-            <div className="memory-small">MERRY CHRISTMAS · 天天开心</div>
-            <div className="memory-navigation">
-              <button className="memory-nav-button" onClick={() => changeMemory(-1)}>← 上一张</button>
-              <button className="memory-nav-button" onClick={() => changeMemory(1)}>下一张 →</button>
-            </div>
+        <div className="memory-overlay memory-focus-overlay">
+          <div className="memory-scrim memory-focus-scrim" onClick={() => setSelectedPhoto(null)} aria-hidden="true" />
+          <div className="memory-focus-heading" role="status">
+            <span className="memory-focus-star">✦ &nbsp; A LITTLE MEMORY &nbsp; ✦</span>
+            <span className="memory-focus-caption">A Moment to Remember</span>
+          </div>
+          <div className="memory-focus-actions" aria-label="照片聚焦控制">
+            <button className="memory-nav-button" onClick={() => changeMemory(-1)}>← 上一张</button>
+            <button className="memory-nav-button memory-return" onClick={() => setSelectedPhoto(null)}>✧ 返回圣诞树</button>
+            <button className="memory-nav-button" onClick={() => changeMemory(1)}>下一张 →</button>
           </div>
         </div>
       )}

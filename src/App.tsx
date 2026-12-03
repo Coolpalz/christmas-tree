@@ -1,4 +1,4 @@
-import { useState, useMemo, useRef, useEffect, Suspense } from 'react';
+import { useState, useMemo, useRef, useEffect, Suspense, type ChangeEvent } from 'react';
 import { Canvas, useFrame, extend } from '@react-three/fiber';
 import {
   OrbitControls,
@@ -24,28 +24,28 @@ const bodyPhotoPaths = [
   ...Array.from({ length: TOTAL_NUMBERED_PHOTOS }, (_, i) => `${import.meta.env.BASE_URL}photos/${i + 1}.jpg`)
 ];
 
-// --- 视觉配置 ---
+const IS_COMPACT_DEVICE = typeof window !== 'undefined' && window.innerWidth < 740;
+
+// --- 视觉配置：棉花糖粉 × 冰晶蓝 ---
 const CONFIG = {
   colors: {
-    emerald: '#F4A3D5', // 纯正祖母绿
-    gold: '#FFD6F1',
-    silver: '#FBE9FF',
-    red: '#F16BB3',
-    green: '#B58BEF',
-    white: '#FFFFFF',   // 纯白色
-    warmLight: '#FFB8E2',
-    lights: ['#FF8DCE', '#FFFFFF', '#D6ACFF', '#FFCAEE'], // 彩灯
-    // 拍立得边框颜色池 (复古柔和色系)
-    borders: ['#FFF0F9', '#FFD4ED', '#EAD7FF', '#FFB6D9', '#E2B4FF', '#FCE7FF', '#FFD9F3'],
-    // 圣诞元素颜色
-    giftColors: ['#D86BA8', '#FAD4EA', '#B78AEB', '#FFACD4'],
-    candyColors: ['#FF0000', '#FFFFFF']
+    emerald: '#FF91C8',
+    gold: '#B7E8FF',
+    silver: '#E0F1FF',
+    red: '#FF85C7',
+    green: '#8BCDF8',
+    white: '#FFFFFF',
+    warmLight: '#FFB8DE',
+    lights: ['#FF84C5', '#77CAFF', '#FFE7F5', '#B1E8FF', '#DCC5FF'],
+    borders: ['#FFF4FB', '#FFD1E9', '#E5F4FF', '#BDE8FF', '#E8D9FF'],
+    giftColors: ['#F89BCB', '#A3DFFF', '#E8CAFF', '#FCE1F5'],
+    candyColors: ['#FFA0D1', '#E2F5FF']
   },
   counts: {
-    foliage: 15000,
-    ornaments: 300,   // 拍立得照片数量
-    elements: 200,    // 圣诞元素数量
-    lights: 400       // 彩灯数量
+    foliage: IS_COMPACT_DEVICE ? 8500 : 15000,
+    ornaments: IS_COMPACT_DEVICE ? 85 : 170,
+    elements: IS_COMPACT_DEVICE ? 90 : 170,
+    lights: IS_COMPACT_DEVICE ? 220 : 420
   },
   tree: { height: 22, radius: 9 }, // 树体尺寸
   photos: {
@@ -58,7 +58,7 @@ const CONFIG = {
 const FoliageMaterial = shaderMaterial(
   { uTime: 0, uColor: new THREE.Color(CONFIG.colors.emerald), uProgress: 0 },
   `uniform float uTime; uniform float uProgress; attribute vec3 aTargetPos; attribute float aRandom;
-  varying vec2 vUv; varying float vMix;
+  varying vec2 vUv; varying float vMix; varying float vHeight;
   float cubicInOut(float t) { return t < 0.5 ? 4.0 * t * t * t : 0.5 * pow(2.0 * t - 2.0, 3.0) + 1.0; }
   void main() {
     vUv = uv;
@@ -69,11 +69,15 @@ const FoliageMaterial = shaderMaterial(
     gl_PointSize = (60.0 * (1.0 + aRandom)) / -mvPosition.z;
     gl_Position = projectionMatrix * mvPosition;
     vMix = t;
+    vHeight = clamp((aTargetPos.y + 11.0) / 22.0, 0.0, 1.0);
   }`,
-  `uniform vec3 uColor; varying float vMix;
+  `uniform vec3 uColor; varying float vMix; varying float vHeight;
   void main() {
     float r = distance(gl_PointCoord, vec2(0.5)); if (r > 0.5) discard;
-    vec3 finalColor = mix(uColor * 0.3, uColor * 1.2, vMix);
+    vec3 icyBlue = vec3(0.43, 0.79, 1.0);
+    float shimmer = 0.22 + 0.31 * (0.5 + 0.5 * sin(vHeight * 19.0));
+    vec3 tintedColor = mix(uColor, icyBlue, shimmer);
+    vec3 finalColor = mix(tintedColor * 0.35, tintedColor * 1.4, vMix);
     gl_FragColor = vec4(finalColor, 1.0);
   }`
 );
@@ -124,8 +128,8 @@ const Foliage = ({ state }: { state: 'CHAOS' | 'FORMED' }) => {
 };
 
 // --- Component: Photo Ornaments (Double-Sided Polaroid) ---
-const PhotoOrnaments = ({ state }: { state: 'CHAOS' | 'FORMED' }) => {
-  const textures = useTexture(CONFIG.photos.body);
+const PhotoOrnaments = ({ state, photoPaths, onSelect }: { state: 'CHAOS' | 'FORMED'; photoPaths: string[]; onSelect: (index: number, position: THREE.Vector3) => void }) => {
+  const textures = useTexture(photoPaths);
   const count = CONFIG.counts.ornaments;
   const groupRef = useRef<THREE.Group>(null);
 
@@ -198,7 +202,13 @@ const PhotoOrnaments = ({ state }: { state: 'CHAOS' | 'FORMED' }) => {
   return (
     <group ref={groupRef}>
       {data.map((obj, i) => (
-        <group key={i} scale={[obj.scale, obj.scale, obj.scale]} rotation={state === 'CHAOS' ? obj.chaosRotation : [0,0,0]}>
+        <group key={i} scale={[obj.scale, obj.scale, obj.scale]} rotation={state === 'CHAOS' ? obj.chaosRotation : [0,0,0]}
+          onClick={(event) => {
+            event.stopPropagation();
+            const hitPosition = new THREE.Vector3();
+            event.object.getWorldPosition(hitPosition);
+            onSelect(obj.textureIndex, hitPosition);
+          }}>
           {/* 正面 */}
           <group position={[0, 0, 0.015]}>
             <mesh geometry={photoGeometry}>
@@ -379,44 +389,107 @@ const TopStar = ({ state }: { state: 'CHAOS' | 'FORMED' }) => {
   );
 };
 
-// --- Main Scene Experience ---
-const Experience = ({ sceneState, rotationSpeed }: { sceneState: 'CHAOS' | 'FORMED', rotationSpeed: number }) => {
+// --- Main Scene Experience: particle tree + cinematic photo flight ---
+type SceneMode = 'CHAOS' | 'FORMED';
+type SelectedPhoto = { index: number; position: THREE.Vector3 } | null;
+
+const Experience = ({
+  sceneState, rotationSpeed, photoPaths, onSelectPhoto, focusPosition
+}: {
+  sceneState: SceneMode;
+  rotationSpeed: number;
+  photoPaths: string[];
+  onSelectPhoto: (index: number, position: THREE.Vector3) => void;
+  focusPosition: THREE.Vector3 | null;
+}) => {
   const controlsRef = useRef<any>(null);
-  useFrame(() => {
-    if (controlsRef.current) {
-      controlsRef.current.setAzimuthalAngle(controlsRef.current.getAzimuthalAngle() + rotationSpeed);
-      controlsRef.current.update();
+  const returningRef = useRef(false);
+  const previouslyFocusedRef = useRef(false);
+  const homePosition = useMemo(() => new THREE.Vector3(0, 8, 60), []);
+  const centerPosition = useMemo(() => new THREE.Vector3(0, 0, 0), []);
+
+  useEffect(() => {
+    if (focusPosition) {
+      previouslyFocusedRef.current = true;
+      returningRef.current = false;
+    } else if (previouslyFocusedRef.current) {
+      previouslyFocusedRef.current = false;
+      returningRef.current = true;
+    }
+  }, [focusPosition]);
+
+  useFrame(({ camera }, delta) => {
+    const controls = controlsRef.current;
+    if (!controls) return;
+    const smooth = 1 - Math.exp(-2.8 * delta);
+
+    if (focusPosition) {
+      controls.enabled = false;
+      const outward = new THREE.Vector3(focusPosition.x, 0, focusPosition.z);
+      if (outward.lengthSq() < 0.04) outward.set(0, 0, 1);
+      outward.normalize();
+      const destination = focusPosition.clone().addScaledVector(outward, 7.4);
+      destination.y += 0.7;
+      camera.position.lerp(destination, smooth);
+      controls.target.lerp(focusPosition, smooth);
+      controls.update();
+    } else if (returningRef.current) {
+      controls.enabled = false;
+      camera.position.lerp(homePosition, smooth);
+      controls.target.lerp(centerPosition, smooth);
+      controls.update();
+      if (camera.position.distanceTo(homePosition) < 0.15 && controls.target.length() < 0.15) {
+        returningRef.current = false;
+        controls.enabled = true;
+      }
+    } else {
+      controls.enabled = true;
+      if (rotationSpeed !== 0) {
+        controls.setAzimuthalAngle(controls.getAzimuthalAngle() + rotationSpeed);
+        controls.update();
+      }
     }
   });
 
   return (
     <>
       <PerspectiveCamera makeDefault position={[0, 8, 60]} fov={45} />
-      <OrbitControls ref={controlsRef} enablePan={false} enableZoom={true} minDistance={30} maxDistance={120} autoRotate={rotationSpeed === 0 && sceneState === 'FORMED'} autoRotateSpeed={0.3} maxPolarAngle={Math.PI / 1.7} />
+      <OrbitControls
+        ref={controlsRef}
+        enablePan={false}
+        enableZoom={!focusPosition}
+        minDistance={2}
+        maxDistance={120}
+        enableDamping
+        autoRotate={rotationSpeed === 0 && sceneState === 'FORMED' && !focusPosition}
+        autoRotateSpeed={0.24}
+        maxPolarAngle={Math.PI / 1.7}
+      />
 
-      <color attach="background" args={['#11081F']} />
-      <Stars radius={100} depth={50} count={5000} factor={4} saturation={0} fade speed={1} />
+      <color attach="background" args={['#0B1633']} />
+      <Stars radius={120} depth={70} count={IS_COMPACT_DEVICE ? 1700 : 4700} factor={4} saturation={0} fade speed={0.8} />
       <Environment preset="night" background={false} />
 
-      <ambientLight intensity={0.45} color="#774580" />
-      <pointLight position={[30, 30, 30]} intensity={100} color={CONFIG.colors.warmLight} />
-      <pointLight position={[-30, 10, -30]} intensity={50} color={CONFIG.colors.gold} />
-      <pointLight position={[0, -20, 10]} intensity={30} color="#ffffff" />
+      <ambientLight intensity={0.52} color="#739FDC" />
+      <pointLight position={[30, 25, 35]} intensity={105} color="#FFA5D7" />
+      <pointLight position={[-30, 10, -30]} intensity={88} color="#6CCBFF" />
+      <pointLight position={[0, -20, 10]} intensity={35} color="#ECF6FF" />
 
       <group position={[0, -6, 0]}>
         <Foliage state={sceneState} />
         <Suspense fallback={null}>
-           <PhotoOrnaments state={sceneState} />
-           <ChristmasElements state={sceneState} />
-           <FairyLights state={sceneState} />
-           <TopStar state={sceneState} />
+          <PhotoOrnaments state={sceneState} photoPaths={photoPaths} onSelect={onSelectPhoto} />
+          <ChristmasElements state={sceneState} />
+          <FairyLights state={sceneState} />
+          <TopStar state={sceneState} />
         </Suspense>
-        <Sparkles count={600} scale={50} size={8} speed={0.4} opacity={0.4} color={CONFIG.colors.silver} />
+        <Sparkles count={IS_COMPACT_DEVICE ? 260 : 570} scale={50} size={7} speed={0.35} opacity={0.46} color={CONFIG.colors.silver} />
+        <Sparkles count={IS_COMPACT_DEVICE ? 110 : 260} scale={35} size={5} speed={0.26} opacity={0.6} color="#78D2FF" />
       </group>
 
       <EffectComposer>
-        <Bloom luminanceThreshold={0.8} luminanceSmoothing={0.1} intensity={1.5} radius={0.5} mipmapBlur />
-        <Vignette eskil={false} offset={0.1} darkness={1.2} />
+        <Bloom luminanceThreshold={0.76} luminanceSmoothing={0.17} intensity={1.56} radius={0.62} mipmapBlur />
+        <Vignette eskil={false} offset={0.18} darkness={0.92} />
       </EffectComposer>
     </>
   );
@@ -429,8 +502,10 @@ const GestureController = ({ onGesture, onMove, onStatus, debugMode }: any) => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
 
   useEffect(() => {
-    let gestureRecognizer: GestureRecognizer;
-    let requestRef: number;
+    let gestureRecognizer: GestureRecognizer | null = null;
+    let requestRef = 0;
+    let cameraStream: MediaStream | null = null;
+    let cancelled = false;
 
     const setup = async () => {
       onStatus("DOWNLOADING AI...");
@@ -447,6 +522,8 @@ const GestureController = ({ onGesture, onMove, onStatus, debugMode }: any) => {
         onStatus("REQUESTING CAMERA...");
         if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
           const stream = await navigator.mediaDevices.getUserMedia({ video: true });
+          cameraStream = stream;
+          if (cancelled) { stream.getTracks().forEach(track => track.stop()); return; }
           if (videoRef.current) {
             videoRef.current.srcObject = stream;
             videoRef.current.play();
@@ -492,7 +569,12 @@ const GestureController = ({ onGesture, onMove, onStatus, debugMode }: any) => {
       }
     };
     setup();
-    return () => cancelAnimationFrame(requestRef);
+    return () => {
+      cancelled = true;
+      cancelAnimationFrame(requestRef);
+      cameraStream?.getTracks().forEach(track => track.stop());
+      gestureRecognizer?.close();
+    };
   }, [onGesture, onMove, onStatus, debugMode]);
 
   return (
@@ -503,57 +585,223 @@ const GestureController = ({ onGesture, onMove, onStatus, debugMode }: any) => {
   );
 };
 
-// --- App Entry ---
+// --- App entry: dreamy memory gallery, local photo/music import, opt-in gestures ---
+const MAX_PERSONAL_PHOTOS = 24;
+
+async function preparePhoto(file: File): Promise<string> {
+  if (typeof createImageBitmap !== 'function') return URL.createObjectURL(file);
+  const bitmap = await createImageBitmap(file);
+  try {
+    const ratio = Math.min(1, 1024 / Math.max(bitmap.width, bitmap.height));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(bitmap.width * ratio));
+    canvas.height = Math.max(1, Math.round(bitmap.height * ratio));
+    const context = canvas.getContext('2d');
+    if (!context) return URL.createObjectURL(file);
+    context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    const jpg = await new Promise<Blob | null>(resolve => canvas.toBlob(resolve, 'image/jpeg', 0.86));
+    return URL.createObjectURL(jpg || file);
+  } finally {
+    bitmap.close();
+  }
+}
+
 export default function GrandTreeApp() {
-  const [sceneState, setSceneState] = useState<'CHAOS' | 'FORMED'>('CHAOS');
+  const [sceneState, setSceneState] = useState<SceneMode>('FORMED');
   const [rotationSpeed, setRotationSpeed] = useState(0);
-  const [aiStatus, setAiStatus] = useState("INITIALIZING...");
+  const [aiStatus, setAiStatus] = useState('手势尚未开启');
+  const [cameraEnabled, setCameraEnabled] = useState(false);
   const [debugMode, setDebugMode] = useState(false);
+  const [photoPaths, setPhotoPaths] = useState<string[]>(bodyPhotoPaths);
+  const [selectedPhoto, setSelectedPhoto] = useState<SelectedPhoto>(null);
+  const [showMemory, setShowMemory] = useState(false);
+  const [musicUrl, setMusicUrl] = useState<string | null>(null);
+  const [musicName, setMusicName] = useState('');
+  const [musicPlaying, setMusicPlaying] = useState(false);
+
+  const photoInputRef = useRef<HTMLInputElement>(null);
+  const musicInputRef = useRef<HTMLInputElement>(null);
+  const audioRef = useRef<HTMLAudioElement>(null);
+  const photoUrlsRef = useRef<string[]>([]);
+  const musicUrlRef = useRef<string | null>(null);
+
+  useEffect(() => {
+    return () => {
+      photoUrlsRef.current.forEach(url => URL.revokeObjectURL(url));
+      if (musicUrlRef.current) URL.revokeObjectURL(musicUrlRef.current);
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!selectedPhoto) {
+      setShowMemory(false);
+      return;
+    }
+    setShowMemory(false);
+    const timeout = window.setTimeout(() => setShowMemory(true), 920);
+    return () => window.clearTimeout(timeout);
+  }, [selectedPhoto]);
+
+  useEffect(() => {
+    if (!musicUrl || !audioRef.current) return;
+    audioRef.current.volume = 0.45;
+    audioRef.current.play()
+      .then(() => setMusicPlaying(true))
+      .catch(() => setMusicPlaying(false));
+  }, [musicUrl]);
+
+  useEffect(() => {
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setSelectedPhoto(null);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+
+  const onSelectPhoto = (index: number, position: THREE.Vector3) => {
+    setSceneState('FORMED');
+    setSelectedPhoto({ index, position: position.clone() });
+  };
+
+  const onUploadPhotos = async (event: ChangeEvent<HTMLInputElement>) => {
+    const input = event.currentTarget;
+    const photos = Array.from(input.files || [])
+      .filter(file => file.type.startsWith('image/'))
+      .slice(0, MAX_PERSONAL_PHOTOS);
+    input.value = '';
+    if (!photos.length) return;
+    const urls = await Promise.all(photos.map(async file => {
+      try { return await preparePhoto(file); }
+      catch { return URL.createObjectURL(file); }
+    }));
+    photoUrlsRef.current.forEach(url => URL.revokeObjectURL(url));
+    photoUrlsRef.current = urls;
+    setSelectedPhoto(null);
+    setPhotoPaths(urls);
+    setSceneState('FORMED');
+  };
+
+  const onUploadMusic = (event: ChangeEvent<HTMLInputElement>) => {
+    const input = event.currentTarget;
+    const file = input.files?.[0];
+    input.value = '';
+    if (!file) return;
+    if (musicUrlRef.current) URL.revokeObjectURL(musicUrlRef.current);
+    const url = URL.createObjectURL(file);
+    musicUrlRef.current = url;
+    setMusicUrl(url);
+    setMusicName(file.name);
+    setMusicPlaying(false);
+  };
+
+  const toggleMusic = () => {
+    if (!musicUrl) {
+      musicInputRef.current?.click();
+      return;
+    }
+    const audio = audioRef.current;
+    if (!audio) return;
+    if (audio.paused) {
+      audio.play().then(() => setMusicPlaying(true)).catch(() => setMusicPlaying(false));
+    } else {
+      audio.pause();
+      setMusicPlaying(false);
+    }
+  };
+
+  const changeMemory = (step: number) => {
+    setSelectedPhoto(previous => previous
+      ? { index: (previous.index + step + photoPaths.length) % photoPaths.length, position: previous.position }
+      : null);
+  };
 
   return (
-    <div style={{ width: '100vw', height: '100vh', backgroundColor: '#11081F', position: 'relative', overflow: 'hidden' }}>
-      <div style={{ width: '100%', height: '100%', position: 'absolute', top: 0, left: 0, zIndex: 1 }}>
-        <Canvas dpr={[1, 2]} gl={{ toneMapping: THREE.ReinhardToneMapping }} shadows>
-            <Experience sceneState={sceneState} rotationSpeed={rotationSpeed} />
+    <div className="dream-app">
+      <div className="scene-layer">
+        <Canvas dpr={[1, IS_COMPACT_DEVICE ? 1.35 : 1.8]} gl={{ toneMapping: THREE.ReinhardToneMapping }} shadows>
+          <Experience
+            sceneState={sceneState}
+            rotationSpeed={rotationSpeed}
+            photoPaths={photoPaths}
+            onSelectPhoto={onSelectPhoto}
+            focusPosition={selectedPhoto?.position || null}
+          />
         </Canvas>
       </div>
-      <GestureController onGesture={setSceneState} onMove={setRotationSpeed} onStatus={setAiStatus} debugMode={debugMode} />
 
-      <div style={{ position: 'absolute', top: '8%', left: '50%', transform: 'translateX(-50%)', zIndex: 12, textAlign: 'center', width: '90%', pointerEvents: 'none', color: '#FFE4F3', textShadow: '0 0 24px #F89BDD, 0 0 54px #B76BD3', fontFamily: 'Georgia, serif' }}>
-        <div style={{ fontSize: 'clamp(18px, 2.5vw, 30px)', letterSpacing: '0.13em' }}>Merry Christmas</div>
-        <div style={{ marginTop: 8, fontSize: 'clamp(13px, 1.8vw, 19px)', letterSpacing: '0.24em' }}>天天开心</div>
-      </div>
+      {cameraEnabled && (
+        <GestureController
+          onGesture={setSceneState}
+          onMove={setRotationSpeed}
+          onStatus={setAiStatus}
+          debugMode={debugMode}
+        />
+      )}
 
-      {/* UI - Stats */}
-      <div style={{ position: 'absolute', bottom: '30px', left: '40px', color: '#888', zIndex: 10, fontFamily: 'sans-serif', userSelect: 'none' }}>
-        <div style={{ marginBottom: '15px' }}>
-          <p style={{ fontSize: '10px', letterSpacing: '2px', textTransform: 'uppercase', marginBottom: '4px' }}>Memories</p>
-          <p style={{ fontSize: '24px', color: '#FFD700', fontWeight: 'bold', margin: 0 }}>
-            {CONFIG.counts.ornaments.toLocaleString()} <span style={{ fontSize: '10px', color: '#555', fontWeight: 'normal' }}>POLAROIDS</span>
-          </p>
-        </div>
-        <div>
-          <p style={{ fontSize: '10px', letterSpacing: '2px', textTransform: 'uppercase', marginBottom: '4px' }}>Foliage</p>
-          <p style={{ fontSize: '24px', color: '#F4A3D5', fontWeight: 'bold', margin: 0 }}>
-            {(CONFIG.counts.foliage / 1000).toFixed(0)}K <span style={{ fontSize: '10px', color: '#555', fontWeight: 'normal' }}>EMERALD NEEDLES</span>
-          </p>
-        </div>
-      </div>
+      <header className="dream-header">
+        <span className="tiny-star">✧ ✦ ✧</span>
+        <h1>Merry Christmas</h1>
+        <h2>天天开心</h2>
+        <span className="thin-line" />
+        <p className="dream-subtitle">A LITTLE UNIVERSE OF PINK &amp; BLUE</p>
+      </header>
 
-      {/* UI - Buttons */}
-      <div style={{ position: 'absolute', bottom: '30px', right: '40px', zIndex: 10, display: 'flex', gap: '10px' }}>
-        <button onClick={() => setDebugMode(!debugMode)} style={{ padding: '12px 15px', backgroundColor: debugMode ? '#FFD700' : 'rgba(0,0,0,0.5)', border: '1px solid #FFD700', color: debugMode ? '#000' : '#FFD700', fontFamily: 'sans-serif', fontSize: '12px', fontWeight: 'bold', cursor: 'pointer', backdropFilter: 'blur(4px)' }}>
-           {debugMode ? 'HIDE DEBUG' : '🛠 DEBUG'}
+      {musicName && <div className="dream-music-title">♫ {musicName}</div>}
+      {cameraEnabled && (
+        <>
+          <div className={'dream-status' + (aiStatus.includes('ERROR') ? ' error' : '')}>{aiStatus}</div>
+          <button
+            className="dream-button dream-debug"
+            onClick={() => setDebugMode(value => !value)}
+            aria-label="显示或隐藏摄像头调试"
+          >{debugMode ? '关闭预览' : '摄像头预览'}</button>
+        </>
+      )}
+
+      <p className="dream-side-note">轻触树上的<strong>照片</strong> · 镜头穿越进入回忆 · 拖动旋转视角</p>
+
+      <div className="dream-toolbar" aria-label="圣诞树控制面板">
+        <button className="dream-button primary" onClick={() => {
+          setSelectedPhoto(null);
+          setSceneState(value => value === 'FORMED' ? 'CHAOS' : 'FORMED');
+        }}>{sceneState === 'FORMED' ? '✨ 散开星光' : '🎄 聚合圣诞树'}</button>
+        <button className="dream-button" onClick={() => photoInputRef.current?.click()}>
+          📷 {photoPaths === bodyPhotoPaths ? '添加照片' : '更换照片 (' + photoPaths.length + ')'}
         </button>
-        <button onClick={() => setSceneState(s => s === 'CHAOS' ? 'FORMED' : 'CHAOS')} style={{ padding: '12px 30px', backgroundColor: 'rgba(0,0,0,0.5)', border: '1px solid rgba(255, 215, 0, 0.5)', color: '#FFD700', fontFamily: 'serif', fontSize: '14px', fontWeight: 'bold', letterSpacing: '3px', textTransform: 'uppercase', cursor: 'pointer', backdropFilter: 'blur(4px)' }}>
-           {sceneState === 'CHAOS' ? 'Assemble Tree' : 'Disperse'}
+        <button className={'dream-button' + (musicPlaying ? ' is-active' : '')} onClick={toggleMusic}>
+          {musicPlaying ? '♫ 暂停音乐' : musicUrl ? '♫ 播放音乐' : '♫ 导入音乐'}
         </button>
+        <button className={'dream-button' + (cameraEnabled ? ' is-active' : '')} onClick={() => {
+          setCameraEnabled(value => !value);
+          setRotationSpeed(0);
+          setDebugMode(false);
+        }}>{cameraEnabled ? '✋ 关闭手势' : '✋ 开启手势'}</button>
       </div>
 
-      {/* UI - AI Status */}
-      <div style={{ position: 'absolute', top: '20px', left: '50%', transform: 'translateX(-50%)', color: aiStatus.includes('ERROR') ? '#FF0000' : 'rgba(255, 215, 0, 0.4)', fontSize: '10px', letterSpacing: '2px', zIndex: 10, background: 'rgba(0,0,0,0.5)', padding: '4px 8px', borderRadius: '4px' }}>
-        {aiStatus}
-      </div>
+      <input ref={photoInputRef} className="dream-file" type="file" accept="image/*" multiple onChange={onUploadPhotos} aria-label="选择最多24张私人照片" />
+      <input ref={musicInputRef} className="dream-file" type="file" accept="audio/*" onChange={onUploadMusic} aria-label="选择本地背景音乐" />
+      <audio ref={audioRef} src={musicUrl || undefined} loop preload="metadata" onPause={() => setMusicPlaying(false)} onPlay={() => setMusicPlaying(true)} />
+
+      {selectedPhoto && !showMemory && <div className="photo-flight" aria-hidden="true" />}
+
+      {selectedPhoto && showMemory && (
+        <div className={'memory-overlay entrance-' + (selectedPhoto.index % 5)}>
+          <div className="memory-scrim" onClick={() => setSelectedPhoto(null)} />
+          <div className="memory-card" role="dialog" aria-modal="true" aria-label="圣诞回忆照片">
+            <span className="memory-bow" aria-hidden="true">🎀</span>
+            <button className="memory-close" onClick={() => setSelectedPhoto(null)} aria-label="返回圣诞树">×</button>
+            <div className="memory-image-wrap">
+              <img className="memory-image" src={photoPaths[selectedPhoto.index]} alt={'圣诞回忆照片 ' + (selectedPhoto.index + 1)} />
+            </div>
+            <div className="memory-caption">Our Little Christmas Magic ♡</div>
+            <div className="memory-small">愿每一份回忆都闪闪发光 · 天天开心</div>
+            <div className="memory-navigation">
+              <button className="memory-nav-button" onClick={() => changeMemory(-1)}>← 上一张</button>
+              <button className="memory-nav-button" onClick={() => changeMemory(1)}>下一张 →</button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

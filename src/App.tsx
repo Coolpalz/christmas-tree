@@ -2,7 +2,6 @@ import { useState, useMemo, useRef, useEffect, useCallback, Suspense, type Chang
 import { Canvas, useFrame, extend } from '@react-three/fiber';
 import {
   OrbitControls,
-  Environment,
   PerspectiveCamera,
   shaderMaterial,
   Float,
@@ -59,7 +58,7 @@ const CONFIG = {
 
 // --- Shader Material (Foliage) ---
 const FoliageMaterial = shaderMaterial(
-  { uTime: 0, uColor: new THREE.Color(CONFIG.colors.emerald), uProgress: 0 },
+  { uTime: 0, uColor: new THREE.Color(CONFIG.colors.emerald), uProgress: 1 },
   `uniform float uTime; uniform float uProgress; attribute vec3 aTargetPos; attribute float aRandom;
   varying vec2 vUv; varying float vMix; varying float vHeight;
   float cubicInOut(float t) { return t < 0.5 ? 4.0 * t * t * t : 0.5 * pow(2.0 * t - 2.0, 3.0) + 1.0; }
@@ -69,7 +68,7 @@ const FoliageMaterial = shaderMaterial(
     float t = cubicInOut(uProgress);
     vec3 finalPos = mix(position, aTargetPos + noise, t);
     vec4 mvPosition = modelViewMatrix * vec4(finalPos, 1.0);
-    gl_PointSize = (60.0 * (1.0 + aRandom)) / -mvPosition.z;
+    gl_PointSize = max(1.6, (115.0 * (1.0 + aRandom)) / max(1.0, -mvPosition.z));
     gl_Position = projectionMatrix * mvPosition;
     vMix = t;
     vHeight = clamp((aTargetPos.y + 11.0) / 22.0, 0.0, 1.0);
@@ -82,7 +81,7 @@ const FoliageMaterial = shaderMaterial(
     float shimmer = 0.18 + 0.34 * (0.5 + 0.5 * sin(vHeight * 17.0));
     vec3 tintedColor = mix(uColor, frostedBlue, shimmer);
     tintedColor = mix(tintedColor, candleGold, 0.12 + 0.12 * sin(vHeight * 22.0));
-    vec3 finalColor = mix(tintedColor * 0.26, tintedColor * 1.04, vMix);
+    vec3 finalColor = mix(tintedColor * 0.50, tintedColor * 1.2, vMix);
     gl_FragColor = vec4(finalColor, 1.0);
   }`
 );
@@ -416,7 +415,6 @@ const Experience = ({
 
       <color attach="background" args={['#0d1235']} />
       <Stars radius={120} depth={70} count={IS_COMPACT_DEVICE ? 1700 : 4700} factor={4} saturation={0} fade speed={0.8} />
-      <Environment preset="night" background={false} />
 
       <ambientLight intensity={0.68} color="#b4baf8" />
       <pointLight position={[22, 28, 32]} intensity={88} color="#ffd2de" />
@@ -425,12 +423,12 @@ const Experience = ({
 
       <group position={[0, -6, 0]}>
         <Foliage state={sceneState} />
+        <FairytaleOrnaments state={sceneState} compact={IS_COMPACT_DEVICE} />
+        <FairytaleGarland state={sceneState} />
+        <FairyLights state={sceneState} />
+        <TopStar state={sceneState} />
         <Suspense fallback={null}>
           <PhotoOrnaments state={sceneState} photoPaths={photoPaths} onSelect={onSelectPhoto} focusedIndex={focusPosition ? focusedPhotoIndex : null} />
-          <FairytaleOrnaments state={sceneState} compact={IS_COMPACT_DEVICE} />
-          <FairytaleGarland state={sceneState} />
-          <FairyLights state={sceneState} />
-          <TopStar state={sceneState} />
         </Suspense>
         <Sparkles count={IS_COMPACT_DEVICE ? 260 : 570} scale={50} size={7} speed={0.35} opacity={0.46} color={CONFIG.colors.silver} />
         <Sparkles count={IS_COMPACT_DEVICE ? 110 : 260} scale={35} size={5} speed={0.26} opacity={0.6} color="#78D2FF" />

@@ -16,14 +16,11 @@ import { MathUtils } from 'three';
 import * as random from 'maath/random';
 import { GestureRecognizer, FilesetResolver, DrawingUtils } from "@mediapipe/tasks-vision";
 import { FairytaleOrnaments, FairytaleGarland } from './FairytaleOrnaments';
+import { publicChristmasPostcards } from './ChristmasPostcards';
 
-// --- 动态生成照片列表 (top.jpg + 1.jpg 到 31.jpg) ---
-const TOTAL_NUMBERED_PHOTOS = 31;
-// 修改：将 top.jpg 加入到数组开头
-const bodyPhotoPaths = [
-  `${import.meta.env.BASE_URL}photos/top.jpg`,
-  ...Array.from({ length: TOTAL_NUMBERED_PHOTOS }, (_, i) => `${import.meta.env.BASE_URL}photos/${i + 1}.jpg`)
-];
+// Public demo uses original, illustrated holiday postcards (no personal photos).
+// Visitors can replace them by uploading local image files.
+const bodyPhotoPaths = publicChristmasPostcards;
 
 // Width and touch capabilities are both relevant: landscape phones also need the lighter scene.
 const IS_COMPACT_DEVICE = typeof window !== 'undefined' && (

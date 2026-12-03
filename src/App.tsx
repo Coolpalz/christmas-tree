@@ -1,4 +1,4 @@
-import { useState, useMemo, useRef, useEffect, Suspense, type ChangeEvent } from 'react';
+import { useState, useMemo, useRef, useEffect, useCallback, Suspense, type ChangeEvent } from 'react';
 import { Canvas, useFrame, extend } from '@react-three/fiber';
 import {
   OrbitControls,
@@ -24,7 +24,12 @@ const bodyPhotoPaths = [
   ...Array.from({ length: TOTAL_NUMBERED_PHOTOS }, (_, i) => `${import.meta.env.BASE_URL}photos/${i + 1}.jpg`)
 ];
 
-const IS_COMPACT_DEVICE = typeof window !== 'undefined' && window.innerWidth < 740;
+// Width and touch capabilities are both relevant: landscape phones also need the lighter scene.
+const IS_COMPACT_DEVICE = typeof window !== 'undefined' && (
+  window.matchMedia('(max-width: 760px), (hover: none) and (pointer: coarse)').matches
+);
+const IS_REDUCED_MOTION = typeof window !== 'undefined' &&
+  window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 // --- 视觉配置：棉花糖粉 × 冰晶蓝 ---
 const CONFIG = {
@@ -43,8 +48,8 @@ const CONFIG = {
   },
   counts: {
     foliage: IS_COMPACT_DEVICE ? 8500 : 15000,
-    ornaments: IS_COMPACT_DEVICE ? 85 : 170,
-    elements: IS_COMPACT_DEVICE ? 90 : 170,
+    ornaments: IS_COMPACT_DEVICE ? 62 : 140,
+    elements: IS_COMPACT_DEVICE ? 72 : 170,
     lights: IS_COMPACT_DEVICE ? 220 : 420
   },
   tree: { height: 22, radius: 9 }, // 树体尺寸
@@ -130,6 +135,18 @@ const Foliage = ({ state }: { state: 'CHAOS' | 'FORMED' }) => {
 // --- Component: Photo Ornaments (Double-Sided Polaroid) ---
 const PhotoOrnaments = ({ state, photoPaths, onSelect }: { state: 'CHAOS' | 'FORMED'; photoPaths: string[]; onSelect: (index: number, position: THREE.Vector3) => void }) => {
   const textures = useTexture(photoPaths);
+  // The photos are uploaded locally. Preserve their sRGB color and prevent
+  // decorative scene exposure / bloom from washing out skin and white clothing.
+  useEffect(() => {
+    textures.forEach(texture => {
+      texture.colorSpace = THREE.SRGBColorSpace;
+      texture.anisotropy = 8;
+      texture.minFilter = THREE.LinearMipmapLinearFilter;
+      texture.magFilter = THREE.LinearFilter;
+      texture.generateMipmaps = true;
+      texture.needsUpdate = true;
+    });
+  }, [textures]);
   const count = CONFIG.counts.ornaments;
   const groupRef = useRef<THREE.Group>(null);
 
@@ -212,10 +229,10 @@ const PhotoOrnaments = ({ state, photoPaths, onSelect }: { state: 'CHAOS' | 'FOR
           {/* 正面 */}
           <group position={[0, 0, 0.015]}>
             <mesh geometry={photoGeometry}>
-              <meshStandardMaterial
+              <meshBasicMaterial
                 map={textures[obj.textureIndex]}
-                roughness={0.5} metalness={0}
-                emissive={CONFIG.colors.white} emissiveMap={textures[obj.textureIndex]} emissiveIntensity={1.0}
+                color="#DADADA"
+                toneMapped={false}
                 side={THREE.FrontSide}
               />
             </mesh>
@@ -226,10 +243,10 @@ const PhotoOrnaments = ({ state, photoPaths, onSelect }: { state: 'CHAOS' | 'FOR
           {/* 背面 */}
           <group position={[0, 0, -0.015]} rotation={[0, Math.PI, 0]}>
             <mesh geometry={photoGeometry}>
-              <meshStandardMaterial
+              <meshBasicMaterial
                 map={textures[obj.textureIndex]}
-                roughness={0.5} metalness={0}
-                emissive={CONFIG.colors.white} emissiveMap={textures[obj.textureIndex]} emissiveIntensity={1.0}
+                color="#DADADA"
+                toneMapped={false}
                 side={THREE.FrontSide}
               />
             </mesh>
@@ -421,7 +438,7 @@ const Experience = ({
   useFrame(({ camera }, delta) => {
     const controls = controlsRef.current;
     if (!controls) return;
-    const smooth = 1 - Math.exp(-2.8 * delta);
+    const smooth = 1 - Math.exp(-2.6 * Math.min(delta, 0.05));
 
     if (focusPosition) {
       controls.enabled = false;
@@ -456,12 +473,14 @@ const Experience = ({
       <PerspectiveCamera makeDefault position={[0, 8, 60]} fov={45} />
       <OrbitControls
         ref={controlsRef}
+        enableRotate={!focusPosition}
+        touches={{ ONE: THREE.TOUCH.ROTATE, TWO: THREE.TOUCH.DOLLY_PAN }}
         enablePan={false}
         enableZoom={!focusPosition}
         minDistance={2}
         maxDistance={120}
         enableDamping
-        autoRotate={rotationSpeed === 0 && sceneState === 'FORMED' && !focusPosition}
+        autoRotate={!IS_REDUCED_MOTION && rotationSpeed === 0 && sceneState === 'FORMED' && !focusPosition}
         autoRotateSpeed={0.24}
         maxPolarAngle={Math.PI / 1.7}
       />
@@ -487,8 +506,8 @@ const Experience = ({
         <Sparkles count={IS_COMPACT_DEVICE ? 110 : 260} scale={35} size={5} speed={0.26} opacity={0.6} color="#78D2FF" />
       </group>
 
-      <EffectComposer>
-        <Bloom luminanceThreshold={0.76} luminanceSmoothing={0.17} intensity={1.56} radius={0.62} mipmapBlur />
+      <EffectComposer multisampling={IS_COMPACT_DEVICE ? 0 : 4}>
+        <Bloom luminanceThreshold={0.86} luminanceSmoothing={0.12} intensity={IS_COMPACT_DEVICE ? 0.72 : 0.98} radius={0.55} mipmapBlur />
         <Vignette eskil={false} offset={0.18} darkness={0.92} />
       </EffectComposer>
     </>
@@ -506,27 +525,38 @@ const GestureController = ({ onGesture, onMove, onStatus, debugMode }: any) => {
     let requestRef = 0;
     let cameraStream: MediaStream | null = null;
     let cancelled = false;
+    let lastInference = 0;
+    const minInferenceInterval = IS_COMPACT_DEVICE ? 72 : 40;
 
     const setup = async () => {
       onStatus("DOWNLOADING AI...");
       try {
         const vision = await FilesetResolver.forVisionTasks("https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.3/wasm");
-        gestureRecognizer = await GestureRecognizer.createFromOptions(vision, {
-          baseOptions: {
-            modelAssetPath: "https://storage.googleapis.com/mediapipe-models/gesture_recognizer/gesture_recognizer/float16/1/gesture_recognizer.task",
-            delegate: "GPU"
-          },
-          runningMode: "VIDEO",
+        const modelAssetPath = "https://storage.googleapis.com/mediapipe-models/gesture_recognizer/gesture_recognizer/float16/1/gesture_recognizer.task";
+        const options = (delegate: 'GPU' | 'CPU') => ({
+          baseOptions: { modelAssetPath, delegate },
+          runningMode: "VIDEO" as const,
           numHands: 1
         });
+        // Some mobile browsers do not support the GPU delegate.
+        try {
+          gestureRecognizer = await GestureRecognizer.createFromOptions(vision, options('GPU'));
+        } catch {
+          gestureRecognizer = await GestureRecognizer.createFromOptions(vision, options('CPU'));
+        }
+        if (cancelled) { gestureRecognizer.close(); return; }
         onStatus("REQUESTING CAMERA...");
         if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
-          const stream = await navigator.mediaDevices.getUserMedia({ video: true });
+          const stream = await navigator.mediaDevices.getUserMedia({
+            video: { facingMode: 'user', width: { ideal: 640 }, height: { ideal: 480 } },
+            audio: false
+          });
           cameraStream = stream;
           if (cancelled) { stream.getTracks().forEach(track => track.stop()); return; }
           if (videoRef.current) {
             videoRef.current.srcObject = stream;
-            videoRef.current.play();
+            await videoRef.current.play();
+            if (cancelled) return;
             onStatus("AI READY: SHOW HAND");
             predictWebcam();
           }
@@ -540,8 +570,11 @@ const GestureController = ({ onGesture, onMove, onStatus, debugMode }: any) => {
 
     const predictWebcam = () => {
       if (gestureRecognizer && videoRef.current && canvasRef.current) {
-        if (videoRef.current.videoWidth > 0) {
-            const results = gestureRecognizer.recognizeForVideo(videoRef.current, Date.now());
+        const now = performance.now();
+        if (videoRef.current.readyState >= HTMLMediaElement.HAVE_CURRENT_DATA &&
+            videoRef.current.videoWidth > 0 && now - lastInference >= minInferenceInterval) {
+            lastInference = now;
+            const results = gestureRecognizer.recognizeForVideo(videoRef.current, now);
             const ctx = canvasRef.current.getContext("2d");
             if (ctx && debugMode) {
                 ctx.clearRect(0, 0, canvasRef.current.width, canvasRef.current.height);
@@ -608,6 +641,10 @@ async function preparePhoto(file: File): Promise<string> {
 
 export default function GrandTreeApp() {
   const [sceneState, setSceneState] = useState<SceneMode>('FORMED');
+  // MediaPipe callbacks must be stable: otherwise status changes remount the camera.
+  const onGesture = useCallback((mode: SceneMode) => setSceneState(mode), []);
+  const onMove = useCallback((speed: number) => setRotationSpeed(speed), []);
+  const onStatus = useCallback((status: string) => setAiStatus(status), []);
   const [rotationSpeed, setRotationSpeed] = useState(0);
   const [aiStatus, setAiStatus] = useState('手势尚未开启');
   const [cameraEnabled, setCameraEnabled] = useState(false);
@@ -638,7 +675,7 @@ export default function GrandTreeApp() {
       return;
     }
     setShowMemory(false);
-    const timeout = window.setTimeout(() => setShowMemory(true), 920);
+    const timeout = window.setTimeout(() => setShowMemory(true), IS_REDUCED_MOTION ? 0 : 920);
     return () => window.clearTimeout(timeout);
   }, [selectedPhoto]);
 
@@ -718,7 +755,9 @@ export default function GrandTreeApp() {
   return (
     <div className="dream-app">
       <div className="scene-layer">
-        <Canvas dpr={[1, IS_COMPACT_DEVICE ? 1.35 : 1.8]} gl={{ toneMapping: THREE.ReinhardToneMapping }} shadows>
+        <Canvas dpr={[1, IS_COMPACT_DEVICE ? 1.35 : 1.8]}
+          gl={{ toneMapping: THREE.ReinhardToneMapping, antialias: !IS_COMPACT_DEVICE, powerPreference: 'high-performance' }}
+          shadows={!IS_COMPACT_DEVICE}>
           <Experience
             sceneState={sceneState}
             rotationSpeed={rotationSpeed}
@@ -731,9 +770,9 @@ export default function GrandTreeApp() {
 
       {cameraEnabled && (
         <GestureController
-          onGesture={setSceneState}
-          onMove={setRotationSpeed}
-          onStatus={setAiStatus}
+          onGesture={onGesture}
+          onMove={onMove}
+          onStatus={onStatus}
           debugMode={debugMode}
         />
       )}

@@ -27,18 +27,18 @@ const bodyPhotoPaths = [
 // --- 视觉配置 ---
 const CONFIG = {
   colors: {
-    emerald: '#004225', // 纯正祖母绿
-    gold: '#FFD700',
-    silver: '#ECEFF1',
-    red: '#D32F2F',
-    green: '#2E7D32',
+    emerald: '#F4A3D5', // 纯正祖母绿
+    gold: '#FFD6F1',
+    silver: '#FBE9FF',
+    red: '#F16BB3',
+    green: '#B58BEF',
     white: '#FFFFFF',   // 纯白色
-    warmLight: '#FFD54F',
-    lights: ['#FF0000', '#00FF00', '#0000FF', '#FFFF00'], // 彩灯
+    warmLight: '#FFB8E2',
+    lights: ['#FF8DCE', '#FFFFFF', '#D6ACFF', '#FFCAEE'], // 彩灯
     // 拍立得边框颜色池 (复古柔和色系)
-    borders: ['#FFFAF0', '#F0E68C', '#E6E6FA', '#FFB6C1', '#98FB98', '#87CEFA', '#FFDAB9'],
+    borders: ['#FFF0F9', '#FFD4ED', '#EAD7FF', '#FFB6D9', '#E2B4FF', '#FCE7FF', '#FFD9F3'],
     // 圣诞元素颜色
-    giftColors: ['#D32F2F', '#FFD700', '#1976D2', '#2E7D32'],
+    giftColors: ['#D86BA8', '#FAD4EA', '#B78AEB', '#FFACD4'],
     candyColors: ['#FF0000', '#FFFFFF']
   },
   counts: {
@@ -394,11 +394,11 @@ const Experience = ({ sceneState, rotationSpeed }: { sceneState: 'CHAOS' | 'FORM
       <PerspectiveCamera makeDefault position={[0, 8, 60]} fov={45} />
       <OrbitControls ref={controlsRef} enablePan={false} enableZoom={true} minDistance={30} maxDistance={120} autoRotate={rotationSpeed === 0 && sceneState === 'FORMED'} autoRotateSpeed={0.3} maxPolarAngle={Math.PI / 1.7} />
 
-      <color attach="background" args={['#000300']} />
+      <color attach="background" args={['#11081F']} />
       <Stars radius={100} depth={50} count={5000} factor={4} saturation={0} fade speed={1} />
       <Environment preset="night" background={false} />
 
-      <ambientLight intensity={0.4} color="#003311" />
+      <ambientLight intensity={0.45} color="#774580" />
       <pointLight position={[30, 30, 30]} intensity={100} color={CONFIG.colors.warmLight} />
       <pointLight position={[-30, 10, -30]} intensity={50} color={CONFIG.colors.gold} />
       <pointLight position={[0, -20, 10]} intensity={30} color="#ffffff" />
@@ -511,13 +511,18 @@ export default function GrandTreeApp() {
   const [debugMode, setDebugMode] = useState(false);
 
   return (
-    <div style={{ width: '100vw', height: '100vh', backgroundColor: '#000', position: 'relative', overflow: 'hidden' }}>
+    <div style={{ width: '100vw', height: '100vh', backgroundColor: '#11081F', position: 'relative', overflow: 'hidden' }}>
       <div style={{ width: '100%', height: '100%', position: 'absolute', top: 0, left: 0, zIndex: 1 }}>
         <Canvas dpr={[1, 2]} gl={{ toneMapping: THREE.ReinhardToneMapping }} shadows>
             <Experience sceneState={sceneState} rotationSpeed={rotationSpeed} />
         </Canvas>
       </div>
       <GestureController onGesture={setSceneState} onMove={setRotationSpeed} onStatus={setAiStatus} debugMode={debugMode} />
+
+      <div style={{ position: 'absolute', top: '8%', left: '50%', transform: 'translateX(-50%)', zIndex: 12, textAlign: 'center', width: '90%', pointerEvents: 'none', color: '#FFE4F3', textShadow: '0 0 24px #F89BDD, 0 0 54px #B76BD3', fontFamily: 'Georgia, serif' }}>
+        <div style={{ fontSize: 'clamp(18px, 2.5vw, 30px)', letterSpacing: '0.13em' }}>Merry Christmas</div>
+        <div style={{ marginTop: 8, fontSize: 'clamp(13px, 1.8vw, 19px)', letterSpacing: '0.24em' }}>天天开心</div>
+      </div>
 
       {/* UI - Stats */}
       <div style={{ position: 'absolute', bottom: '30px', left: '40px', color: '#888', zIndex: 10, fontFamily: 'sans-serif', userSelect: 'none' }}>
@@ -529,7 +534,7 @@ export default function GrandTreeApp() {
         </div>
         <div>
           <p style={{ fontSize: '10px', letterSpacing: '2px', textTransform: 'uppercase', marginBottom: '4px' }}>Foliage</p>
-          <p style={{ fontSize: '24px', color: '#004225', fontWeight: 'bold', margin: 0 }}>
+          <p style={{ fontSize: '24px', color: '#F4A3D5', fontWeight: 'bold', margin: 0 }}>
             {(CONFIG.counts.foliage / 1000).toFixed(0)}K <span style={{ fontSize: '10px', color: '#555', fontWeight: 'normal' }}>EMERALD NEEDLES</span>
           </p>
         </div>

@@ -641,12 +641,12 @@ async function preparePhoto(file: File): Promise<string> {
 
 export default function GrandTreeApp() {
   const [sceneState, setSceneState] = useState<SceneMode>('FORMED');
+  const [rotationSpeed, setRotationSpeed] = useState(0);
+  const [aiStatus, setAiStatus] = useState('手势尚未开启');
   // MediaPipe callbacks must be stable: otherwise status changes remount the camera.
   const onGesture = useCallback((mode: SceneMode) => setSceneState(mode), []);
   const onMove = useCallback((speed: number) => setRotationSpeed(speed), []);
   const onStatus = useCallback((status: string) => setAiStatus(status), []);
-  const [rotationSpeed, setRotationSpeed] = useState(0);
-  const [aiStatus, setAiStatus] = useState('手势尚未开启');
   const [cameraEnabled, setCameraEnabled] = useState(false);
   const [debugMode, setDebugMode] = useState(false);
   const [photoPaths, setPhotoPaths] = useState<string[]>(bodyPhotoPaths);

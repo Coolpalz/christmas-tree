@@ -1,4 +1,4 @@
-import { useState, useMemo, useRef, useEffect, useCallback, Suspense, type ChangeEvent } from 'react';
+import { Component, useState, useMemo, useRef, useEffect, useCallback, Suspense, type ChangeEvent, type ErrorInfo, type ReactNode } from 'react';
 import { Canvas, useFrame, extend } from '@react-three/fiber';
 import {
   OrbitControls,
@@ -546,6 +546,27 @@ const GestureController = ({ onGesture, onMove, onStatus, debugMode }: any) => {
   );
 };
 
+// If WebGL crashes, show a visible diagnostic instead of an unhelpful blue screen.
+class SceneErrorBoundary extends Component<{ children: ReactNode }, { error: string | null }> {
+  state = { error: null as string | null };
+  static getDerivedStateFromError(error: Error) {
+    return { error: error?.message || '3D rendering failed' };
+  }
+  componentDidCatch(error: Error, info: ErrorInfo) {
+    console.error('Christmas tree rendering failed', error, info.componentStack);
+  }
+  render() {
+    if (this.state.error) return (
+      <div className="scene-error" role="alert">
+        <strong>圣诞树加载遇到问题</strong>
+        <span>3D 渲染没有正常启动，请尝试刷新或更换浏览器。</span>
+        <small>{this.state.error}</small>
+      </div>
+    );
+    return this.props.children;
+  }
+}
+
 // --- App entry: dreamy memory gallery, local photo/music import, opt-in gestures ---
 const MAX_PERSONAL_PHOTOS = 24;
 
@@ -693,6 +714,7 @@ export default function GrandTreeApp() {
   return (
     <div className="dream-app">
       <div className="scene-layer">
+        <SceneErrorBoundary>
         <Canvas dpr={[1, IS_COMPACT_DEVICE ? 1.35 : 1.8]}
           gl={{ toneMapping: THREE.ReinhardToneMapping, antialias: !IS_COMPACT_DEVICE, powerPreference: 'high-performance' }}
           shadows={!IS_COMPACT_DEVICE}>
@@ -705,6 +727,7 @@ export default function GrandTreeApp() {
             focusedPhotoIndex={selectedPhoto?.index ?? null}
           />
         </Canvas>
+        </SceneErrorBoundary>
       </div>
 
       {cameraEnabled && (
